@@ -1,34 +1,13 @@
-# ── LLM (Groq — fast, free tier) ──────────────────────────────────────────────
-groq>=0.4.0                  # official Groq client (uses requests under the hood)
-
-# ── Voice input (speech-to-text) ──────────────────────────────────────────────
-SpeechRecognition>=3.10.0
-pyaudio>=0.2.14              # microphone access
-
-# ── Voice output (text-to-speech) ────────────────────────────────────────────
-pyttsx3>=2.90                # offline TTS — no latency, no API cost
-
-# ── Web search & fetching ────────────────────────────────────────────────────
-requests>=2.31.0
-beautifulsoup4>=4.12.0
-duckduckgo-search>=5.3.0     # free, no API key required
-
-# ── Computer control ──────────────────────────────────────────────────────────
-pyautogui>=0.9.54            # mouse, keyboard, screenshots
-psutil>=5.9.0                # process/system info
-pygetwindow>=0.0.9           # window management (Windows)
-
-# ── File management & utilities ──────────────────────────────────────────────
-watchdog>=3.0.0              # file system events
-
-# ── Memory (stdlib: json, sqlite3 — no extra installs) ────────────────────────
-
-# ── General utilities ─────────────────────────────────────────────────────────
-python-dotenv>=1.0.0         # .env file support
-rich>=13.0.0                 # beautiful terminal output
-colorama>=0.4.6              # Windows ANSI color support
-pyperclip>=1.8.2             # clipboard access
-
-# ── Optional upgrades ─────────────────────────────────────────────────────────
-# pip install elevenlabs       # premium TTS voice (ElevenLabs account required)
-# pvporcupine>=3.0.0          # "Hey JARVIS" wake word (Picovoice account required)
+fastapi==0.109.0
+uvicorn[standard]==0.27.0
+pydantic==2.5.3
+pydantic-settings==2.1.0
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+python-multipart==0.0.6
+sqlalchemy==2.0.25
+aiosqlite==0.19.0
+httpx==0.24.1
+structlog==24.1.0
+supabase==2.3.0
+aiofiles==23.2.1
