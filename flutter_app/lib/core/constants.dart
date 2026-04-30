@@ -1,43 +1,41 @@
 class ApiConstants {
-  static const String baseUrl = 'http://localhost:8000/api/v1';
+  // Production URL — update this if your Railway domain changes
+  static const String baseUrl = 'https://my-assist.railway.app/api/v1';
   static const Duration timeout = Duration(seconds: 30);
 
   // Endpoints
-  static const String chat = '/chat';
-  static const String intent = '/intent';
-  static const String stream = '/stream';
-  static const String conversations = '/conversations';
-  static const String auth = '/auth';
-  static const String sync = '/sync';
+  static const String chat = '/chat/chat';
+  static const String stream = '/chat/stream';
+  static const String conversations = '/chat/conversations';
+  static const String intent = '/chat/intent';
+  static const String register = '/auth/register';
+  static const String login = '/auth/token';
+  static const String me = '/auth/me';
+  static const String logout = '/auth/logout';
+  static const String sync = '/sync/sync';
   static const String storage = '/storage';
-  static const String analytics = '/analytics';
+  static const String analyticsStats = '/analytics/stats';
+  static const String analyticsDashboard = '/analytics/dashboard';
   static const String voice = '/voice';
+  static const String models = '/models';
 }
 
 class AppConstants {
   static const String appName = 'JARVIS';
   static const String appVersion = '1.0.0';
 
-  // Model settings
-  static const String defaultModel = 'llama-3.1-8b-instant';
+  static const String defaultModel = 'llama-3.3-70b-versatile';
   static const double defaultTemperature = 0.7;
-  static const int maxTokens = 4096;
+  // No max_tokens cap — backend uses model's full output limit (up to 32k)
+  static const int? maxTokens = null;
 
-  // Voice settings
   static const String wakeWord = 'hey jarvis';
   static const int voiceSampleRate = 16000;
+  static const int maxFileSize = 100 * 1024 * 1024;
 
-  // Storage
-  static const int maxFileSize = 100 * 1024 * 1024; // 100MB
   static const List<String> supportedLanguages = [
-    'en-US',
-    'es-ES',
-    'fr-FR',
-    'de-DE',
-    'zh-CN',
-    'ja-JP',
-    'hi-IN',
-    'ar-SA',
+    'en-US', 'es-ES', 'fr-FR', 'de-DE',
+    'zh-CN', 'ja-JP', 'hi-IN', 'ar-SA',
   ];
 }
 

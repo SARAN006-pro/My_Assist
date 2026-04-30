@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../core/theme.dart';
-import '../services/api_service.dart';
+import '../models/models.dart';
+import '../providers/chat_provider.dart';
+import '../widgets/assistant_bubble.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key});
@@ -16,7 +18,6 @@ class _ChatScreenState extends State<ChatScreen> {
   final TextEditingController _controller = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final FocusNode _focusNode = FocusNode();
-  bool _isTyping = false;
 
   @override
   void dispose() {
@@ -24,6 +25,30 @@ class _ChatScreenState extends State<ChatScreen> {
     _scrollController.dispose();
     _focusNode.dispose();
     super.dispose();
+  }
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollController.hasClients) {
+        _scrollController.animateTo(
+          _scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+  }
+
+  Future<void> _sendMessage() async {
+    final text = _controller.text.trim();
+    if (text.isEmpty) return;
+
+    _controller.clear();
+    _focusNode.requestFocus();
+
+    final chat = context.read<ChatProvider>();
+    await chat.sendMessage(text);
+    _scrollToBottom();
   }
 
   @override
@@ -35,33 +60,42 @@ class _ChatScreenState extends State<ChatScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            // Custom App Bar
             _buildAppBar(),
-
-            // Chat messages
             Expanded(
-              child: ListView(
-                controller: _scrollController,
-                padding: const EdgeInsets.all(20),
-                children: [
-                  _buildWelcomeMessage(),
-                  const SizedBox(height: 20),
-                  _buildMessagePair(
-                    user: 'Write a Python function to calculate fibonacci',
-                    assistant: 'Here\'s an efficient Python function to calculate Fibonacci numbers using dynamic programming:\n\n```python\ndef fibonacci(n):\n    """Calculate the nth Fibonacci number using memoization."""\n    if n <= 1:\n        return n\n    \n    # Create a memoization table\n    memo = {}\n    \n    def fib(n):\n        if n in memo:\n            return memo[n]\n        if n <= 1:\n            return n\n        memo[n] = fib(n-1) + fib(n-2)\n        return memo[n]\n    \n    return fib(n)\n\n# Example usage\nprint(fibonacci(10))  # Output: 55\n```\n\nThis implementation has O(n) time and space complexity.',
-                    isUser: false,
-                  ),
-                  const SizedBox(height: 16),
-                  _buildMessagePair(
-                    user: 'Can you explain how the memoization works?',
-                    assistant: 'Great question! Let me break down how memoization optimizes the Fibonacci calculation:\n\n**The Problem:**\nNaive recursive approach recalculates the same values multiple times:\n- `fib(5)` calls `fib(4)` and `fib(3)`\n- `fib(4)` calls `fib(3)` and `fib(2)`\n- Notice `fib(3)` is calculated twice!\n\n**The Solution:**\nMemoization stores already-computed results in a dictionary:\n1. Before calculating `fib(n)`, check if result exists in `memo`\n2. If yes, return immediately (O(1))\n3. If no, compute, store in `memo[n]`, then return\n\n**Complexity Comparison:**\n| Approach | Time | Space |\n|----------|------|------|\n| Naive | O(2^n) | O(n) |\n| Memoized | O(n) | O(n) |\n\nThis transforms an impractical algorithm into one that can handle very large `n` values instantly!',
-                    isUser: true,
-                  ),
-                ],
+              child: Consumer<ChatProvider>(
+                builder: (context, chat, _) {
+                  if (chat.messages.isEmpty) {
+                    return _buildWelcome();
+                  }
+                  _scrollToBottom();
+                  return ListView.builder(
+                    controller: _scrollController,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 12),
+                    itemCount: chat.messages.length +
+                        (chat.isLoading ? 1 : 0) +
+                        (chat.error != null ? 1 : 0),
+                    itemBuilder: (context, index) {
+                      if (index < chat.messages.length) {
+                        final msg = chat.messages[index];
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: AssistantBubble(
+                            message: msg.content,
+                            isUser: msg.role == 'user',
+                            timestamp: msg.timestamp,
+                          ),
+                        );
+                      }
+                      if (chat.error != null) {
+                        return _buildError(chat.error!);
+                      }
+                      return _buildTypingIndicator();
+                    },
+                  );
+                },
               ),
             ),
-
-            // Input area
             _buildInputArea(),
           ],
         ),
@@ -77,9 +111,7 @@ class _ChatScreenState extends State<ChatScreen> {
             ? AppTheme.darkSurface.withOpacity(0.8)
             : Colors.white,
         border: Border(
-          bottom: BorderSide(
-            color: Colors.white.withOpacity(0.05),
-          ),
+          bottom: BorderSide(color: Colors.white.withOpacity(0.05)),
         ),
       ),
       child: Row(
@@ -87,171 +119,135 @@ class _ChatScreenState extends State<ChatScreen> {
           Container(
             width: 44,
             height: 44,
-            decoration: BoxDecoration(
+            decoration: const BoxDecoration(
               shape: BoxShape.circle,
               gradient: AppTheme.primaryGradient,
             ),
-            child: const Icon(
-              Icons.auto_awesome,
-              color: Colors.black87,
-              size: 22,
-            ),
+            child: const Icon(Icons.auto_awesome,
+                color: Colors.black87, size: 22),
           ),
           const SizedBox(width: 12),
-          Expanded(
+          const Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'JARVIS',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 16,
-                  ),
-                ),
-                Text(
-                  'Online • Groq (Llama 3.1)',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: AppTheme.primaryBlue.withOpacity(0.8),
-                  ),
-                ),
+                Text('JARVIS',
+                    style:
+                        TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+                Text('Online • Groq',
+                    style: TextStyle(
+                        fontSize: 12, color: AppTheme.primaryBlue)),
               ],
             ),
           ),
-          IconButton(
-            icon: const Icon(Icons.more_vert),
-            onPressed: () {},
+          Consumer<ChatProvider>(
+            builder: (context, chat, _) => IconButton(
+              icon: const Icon(Icons.add_comment_outlined),
+              tooltip: 'New conversation',
+              onPressed: chat.startNewConversation,
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildWelcomeMessage() {
+  Widget _buildWelcome() {
     return Center(
-      child: Column(
-        children: [
-          Container(
-            width: 80,
-            height: 80,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: AppTheme.primaryGradient,
-              boxShadow: [
-                BoxShadow(
-                  color: AppTheme.primaryBlue.withOpacity(0.3),
-                  blurRadius: 30,
-                  spreadRadius: 5,
-                ),
-              ],
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 80,
+              height: 80,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: AppTheme.primaryGradient,
+                boxShadow: [
+                  BoxShadow(
+                    color: AppTheme.primaryBlue.withOpacity(0.3),
+                    blurRadius: 30,
+                    spreadRadius: 5,
+                  ),
+                ],
+              ),
+              child: const Icon(Icons.auto_awesome,
+                  size: 40, color: Colors.black87),
             ),
-            child: const Icon(
-              Icons.auto_awesome,
-              size: 40,
-              color: Colors.black87,
+            const SizedBox(height: 20),
+            const Text('Hello, I\'m JARVIS',
+                style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            Text(
+              'Your personal AI assistant.\nAsk me anything.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  color: Colors.white.withOpacity(0.6), height: 1.5),
             ),
-          ),
-          const SizedBox(height: 20),
-          const Text(
-            'Hello, I\'m JARVIS',
-            style: TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Your personal AI assistant, ready to help with\ncoding, research, and much more.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: Colors.white.withOpacity(0.6),
-              height: 1.5,
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildMessagePair({
-    required String user,
-    required String assistant,
-    required bool isUser,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // User message
-        Align(
-          alignment: Alignment.centerRight,
-          child: Container(
-            constraints: BoxConstraints(
-              maxWidth: MediaQuery.of(context).size.width * 0.75,
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              gradient: AppTheme.primaryGradient,
-              borderRadius: BorderRadius.only(
-                topLeft: const Radius.circular(20),
-                topRight: const Radius.circular(20),
-                bottomLeft: const Radius.circular(20),
-                bottomRight: Radius.zero,
-              ),
-            ),
-            child: Text(
-              user,
-              style: const TextStyle(
-                color: Colors.black87,
-                fontWeight: FontWeight.w500,
-              ),
+  Widget _buildTypingIndicator() {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(
+            color: AppTheme.darkCard.withOpacity(0.6),
+            borderRadius: const BorderRadius.only(
+              topLeft: Radius.circular(4),
+              topRight: Radius.circular(20),
+              bottomLeft: Radius.circular(20),
+              bottomRight: Radius.circular(20),
             ),
           ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _Dot(delay: 0),
+              const SizedBox(width: 4),
+              _Dot(delay: 200),
+              const SizedBox(width: 4),
+              _Dot(delay: 400),
+            ],
+          ),
         ),
-        const SizedBox(height: 8),
+      ),
+    );
+  }
 
-        // Assistant message
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Container(
-            constraints: BoxConstraints(
-              maxWidth: MediaQuery.of(context).size.width * 0.75,
-            ),
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Theme.of(context).brightness == Brightness.dark
-                  ? AppTheme.darkCard.withOpacity(0.6)
-                  : Colors.white,
-              borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(4),
-                topRight: Radius.circular(20),
-                bottomLeft: Radius.circular(20),
-                bottomRight: Radius.circular(20),
-              ),
-              border: Border.all(
-                color: Colors.white.withOpacity(0.1),
-              ),
-            ),
-            child: SelectableText(
-              assistant,
-              style: TextStyle(
-                color: Theme.of(context).brightness == Brightness.dark
-                    ? Colors.white.withOpacity(0.9)
-                    : Colors.black87,
-                height: 1.6,
-              ),
-            ),
+  Widget _buildError(String error) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          decoration: BoxDecoration(
+            color: Colors.red.withOpacity(0.15),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: Colors.red.withOpacity(0.3)),
+          ),
+          child: Text(
+            error,
+            style: const TextStyle(color: Colors.redAccent, fontSize: 13),
           ),
         ),
-      ],
+      ),
     );
   }
 
   Widget _buildInputArea() {
     return Container(
       padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
+        left: 16,
+        right: 16,
         top: 12,
         bottom: MediaQuery.of(context).padding.bottom + 12,
       ),
@@ -269,46 +265,21 @@ class _ChatScreenState extends State<ChatScreen> {
       ),
       child: Row(
         children: [
-          // Attachment button
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: AppTheme.primaryBlue.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: IconButton(
-              icon: Icon(
-                Icons.attach_file,
-                color: AppTheme.primaryBlue.withOpacity(0.8),
-              ),
-              onPressed: () {},
-            ),
-          ),
-          const SizedBox(width: 12),
-
-          // Text field
           Expanded(
             child: Container(
               decoration: BoxDecoration(
-                color: Theme.of(context).brightness == Brightness.dark
-                    ? AppTheme.darkCard.withOpacity(0.5)
-                    : AppTheme.lightBg,
+                color: AppTheme.darkCard.withOpacity(0.5),
                 borderRadius: BorderRadius.circular(24),
-                border: Border.all(
-                  color: Colors.white.withOpacity(0.1),
-                ),
+                border: Border.all(color: Colors.white.withOpacity(0.1)),
               ),
               child: TextField(
                 controller: _controller,
                 focusNode: _focusNode,
-                decoration: InputDecoration(
+                decoration: const InputDecoration(
                   hintText: 'Message JARVIS...',
                   border: InputBorder.none,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 14,
-                  ),
+                  contentPadding: EdgeInsets.symmetric(
+                      horizontal: 20, vertical: 14),
                 ),
                 maxLines: 5,
                 minLines: 1,
@@ -318,56 +289,96 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
           ),
           const SizedBox(width: 12),
-
-          // Send button
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              gradient: AppTheme.primaryGradient,
-              borderRadius: BorderRadius.circular(14),
-              boxShadow: [
-                BoxShadow(
-                  color: AppTheme.primaryBlue.withOpacity(0.4),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
+          Consumer<ChatProvider>(
+            builder: (context, chat, _) => GestureDetector(
+              onTap: chat.isLoading ? null : _sendMessage,
+              child: Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  gradient: chat.isLoading
+                      ? null
+                      : AppTheme.primaryGradient,
+                  color: chat.isLoading
+                      ? AppTheme.primaryBlue.withOpacity(0.3)
+                      : null,
+                  borderRadius: BorderRadius.circular(14),
+                  boxShadow: chat.isLoading
+                      ? []
+                      : [
+                          BoxShadow(
+                            color: AppTheme.primaryBlue.withOpacity(0.4),
+                            blurRadius: 12,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
                 ),
-              ],
-            ),
-            child: IconButton(
-              icon: _isTyping
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.black87,
-                      ),
-                    )
-                  : const Icon(
-                      Icons.send_rounded,
-                      color: Colors.black87,
-                    ),
-              onPressed: _sendMessage,
+                child: Center(
+                  child: chat.isLoading
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.black87,
+                          ),
+                        )
+                      : const Icon(Icons.send_rounded,
+                          color: Colors.black87),
+                ),
+              ),
             ),
           ),
         ],
       ),
     );
   }
+}
 
-  void _sendMessage() {
-    final text = _controller.text.trim();
-    if (text.isEmpty) return;
+/// Animated typing dot
+class _Dot extends StatefulWidget {
+  final int delay;
+  const _Dot({required this.delay});
 
-    setState(() => _isTyping = true);
-    _controller.clear();
+  @override
+  State<_Dot> createState() => _DotState();
+}
 
-    // Would send to API here
-    Future.delayed(const Duration(seconds: 1), () {
-      if (mounted) {
-        setState(() => _isTyping = false);
-      }
+class _DotState extends State<_Dot> with SingleTickerProviderStateMixin {
+  late AnimationController _ctrl;
+  late Animation<double> _anim;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 600),
+    );
+    Future.delayed(Duration(milliseconds: widget.delay), () {
+      if (mounted) _ctrl.repeat(reverse: true);
     });
+    _anim = Tween<double>(begin: 0.3, end: 1.0).animate(_ctrl);
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: _anim,
+      child: Container(
+        width: 8,
+        height: 8,
+        decoration: const BoxDecoration(
+          shape: BoxShape.circle,
+          color: AppTheme.primaryBlue,
+        ),
+      ),
+    );
   }
 }

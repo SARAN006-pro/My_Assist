@@ -1,14 +1,16 @@
 """
-Analytics Router - Usage statistics and insights
+Analytics Router - Real usage statistics from DB
 """
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 from typing import List, Dict, Any, Optional
 from datetime import datetime, timedelta
-import uuid
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, func
 
 from app.core.auth import get_current_user
+from app.core.database import get_db, Conversation, Message
 
 router = APIRouter()
 
@@ -23,107 +25,139 @@ class UsageStats(BaseModel):
     avg_response_time_ms: float
 
 
-class ProductivityInsight(BaseModel):
-    type: str
-    title: str
-    description: str
-    value: Any
-    trend: Optional[str] = None
-
-
 @router.get("/stats", response_model=UsageStats)
 async def get_usage_stats(
     days: int = Query(default=7, ge=1, le=90),
     user_id: str = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
 ):
-    """
-    Get usage statistics for the user.
-    """
-    # Placeholder - would aggregate from database
-    return UsageStats(
-        total_conversations=0,
-        total_messages=0,
-        total_tokens=0,
-        total_cost=0.0,
-        usage_by_day={},
-        usage_by_intent={},
-        avg_response_time_ms=0.0,
+    since = datetime.utcnow() - timedelta(days=days)
+
+    # Total conversations
+    conv_result = await db.execute(
+        select(func.count(Conversation.id)).where(
+            Conversation.user_id == user_id,
+            Conversation.created_at >= since,
+        )
     )
+    total_conversations = conv_result.scalar() or 0
 
+    # Total messages + tokens + avg latency
+    msg_result = await db.execute(
+        select(
+            func.count(Message.id),
+            func.coalesce(func.sum(Message.tokens_used), 0),
+            func.coalesce(func.avg(Message.latency_ms), 0.0),
+        ).where(
+            Message.user_id == user_id,
+            Message.created_at >= since,
+        )
+    )
+    total_messages, total_tokens, avg_latency = msg_result.one()
 
-@router.get("/insights", response_model=List[ProductivityInsight])
-async def get_insights(
-    user_id: str = Depends(get_current_user),
-):
-    """
-    Get productivity insights and trends.
-    """
-    insights = [
-        ProductivityInsight(
-            type="efficiency",
-            title="Peak Usage Time",
-            description="You use JARVIS most often in the morning",
-            value="9 AM - 11 AM",
-        ),
-        ProductivityInsight(
-            type="productivity",
-            title="Tasks Completed",
-            description="Tasks completed this week",
-            value=42,
-            trend="+15%",
-        ),
-        ProductivityInsight(
-            type="learning",
-            title="Topics Explored",
-            description="Different topics you've asked about",
-            value=28,
-        ),
-    ]
-    return insights
+    # Rough cost estimate: ~$0.0001 per 1k tokens (Groq free tier)
+    total_cost = round((total_tokens / 1000) * 0.0001, 6)
 
+    # Usage by day (message count per day)
+    day_result = await db.execute(
+        select(
+            func.date(Message.created_at).label("day"),
+            func.count(Message.id).label("count"),
+        )
+        .where(Message.user_id == user_id, Message.created_at >= since)
+        .group_by(func.date(Message.created_at))
+    )
+    usage_by_day = {str(row.day): row.count for row in day_result}
 
-@router.get("/trends")
-async def get_trends(
-    days: int = Query(default=30, ge=7, le=90),
-    user_id: str = Depends(get_current_user),
-):
-    """
-    Get usage trends over time.
-    """
-    return {
-        "conversations_trend": [
-            {"date": "2024-01-01", "count": 45},
-            {"date": "2024-01-02", "count": 52},
-        ],
-        "intent_distribution": [
-            {"intent": "code", "count": 120},
-            {"intent": "question", "count": 85},
-            {"intent": "file", "count": 40},
-        ],
-    }
+    # Intent distribution from stored intent JSON
+    intent_result = await db.execute(
+        select(Message.intent).where(
+            Message.user_id == user_id,
+            Message.role == "user",
+            Message.created_at >= since,
+            Message.intent.isnot(None),
+        )
+    )
+    usage_by_intent: Dict[str, int] = {}
+    for (intent_json,) in intent_result:
+        if intent_json and isinstance(intent_json, dict):
+            intent_type = intent_json.get("intent", "unknown")
+            usage_by_intent[intent_type] = usage_by_intent.get(intent_type, 0) + 1
+
+    return UsageStats(
+        total_conversations=total_conversations,
+        total_messages=total_messages,
+        total_tokens=total_tokens,
+        total_cost=total_cost,
+        usage_by_day=usage_by_day,
+        usage_by_intent=usage_by_intent,
+        avg_response_time_ms=round(avg_latency, 2),
+    )
 
 
 @router.get("/dashboard")
 async def get_dashboard(
     user_id: str = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
 ):
-    """
-    Get analytics dashboard data.
-    """
+    today = datetime.utcnow().date()
+    week_ago = datetime.utcnow() - timedelta(days=7)
+
+    # Today's stats
+    today_convs = await db.execute(
+        select(func.count(Conversation.id)).where(
+            Conversation.user_id == user_id,
+            func.date(Conversation.created_at) == today,
+        )
+    )
+    today_msgs = await db.execute(
+        select(func.count(Message.id)).where(
+            Message.user_id == user_id,
+            func.date(Message.created_at) == today,
+        )
+    )
+    today_tokens = await db.execute(
+        select(func.coalesce(func.sum(Message.tokens_used), 0)).where(
+            Message.user_id == user_id,
+            func.date(Message.created_at) == today,
+        )
+    )
+
+    # Weekly usage (messages per day for last 7 days)
+    weekly_result = await db.execute(
+        select(
+            func.date(Message.created_at).label("day"),
+            func.count(Message.id).label("count"),
+        )
+        .where(Message.user_id == user_id, Message.created_at >= week_ago)
+        .group_by(func.date(Message.created_at))
+        .order_by(func.date(Message.created_at))
+    )
+    weekly_map = {str(row.day): row.count for row in weekly_result}
+    weekly_usage = [
+        weekly_map.get(str((datetime.utcnow() - timedelta(days=6 - i)).date()), 0)
+        for i in range(7)
+    ]
+
     return {
         "stats": {
-            "today_conversations": 12,
-            "today_messages": 47,
-            "today_tokens": 15000,
-            "streak_days": 7,
+            "today_conversations": today_convs.scalar() or 0,
+            "today_messages": today_msgs.scalar() or 0,
+            "today_tokens": today_tokens.scalar() or 0,
+            "streak_days": 0,  # TODO: compute streak
         },
         "charts": {
-            "weekly_usage": [12, 15, 8, 20, 17, 22, 19],
-            "intent_breakdown": [
-                {"name": "Coding", "value": 45},
-                {"name": "Research", "value": 25},
-                {"name": "File Ops", "value": 15},
-                {"name": "Other", "value": 15},
-            ],
+            "weekly_usage": weekly_usage,
         },
     }
+
+
+@router.get("/insights")
+async def get_insights(user_id: str = Depends(get_current_user)):
+    return [
+        {
+            "type": "tip",
+            "title": "Getting Started",
+            "description": "Start chatting to see your usage insights here.",
+        }
+    ]

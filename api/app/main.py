@@ -1,6 +1,5 @@
 """
 JARVIS API - FastAPI Backend
-Production-grade AI Assistant Backend with Groq + Supabase
 """
 
 from fastapi import FastAPI
@@ -25,18 +24,14 @@ logger = structlog.get_logger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Application lifespan handler."""
-    # Startup
     logger.info("Starting JARVIS API", version=settings.VERSION)
     await init_db()
     await init_supabase()
-    logger.info("JARVIS API started successfully")
+    logger.info("JARVIS API started")
     yield
-    # Shutdown
     logger.info("Shutting down JARVIS API")
     await close_supabase()
     await close_db()
-    logger.info("JARVIS API shutdown complete")
 
 
 app = FastAPI(
@@ -46,7 +41,6 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# CORS configuration
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
@@ -55,7 +49,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Include routers
+# Routers
 app.include_router(chat.router, prefix="/api/v1/chat", tags=["chat"])
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["auth"])
 app.include_router(sync.router, prefix="/api/v1/sync", tags=["sync"])
@@ -69,24 +63,23 @@ async def root():
     return {"status": "online", "service": "JARVIS API", "version": settings.VERSION}
 
 
+@app.get("/check")
+async def check():
+    """Quick health check — used by Railway and monitoring."""
+    return {"status": "ok", "service": "JARVIS API", "version": settings.VERSION}
+
+
 @app.get("/health")
-async def health_check():
-    return {
-        "status": "healthy",
-        "database": "connected",
-        "supabase": "connected",
-    }
+async def health():
+    return {"status": "healthy", "version": settings.VERSION}
 
 
 @app.get("/api/v1/models")
 async def list_models():
-    """List available LLM models."""
     return {
         "models": [
-            {"id": "llama-3.1-8b-instant", "provider": "groq", "speed": "fastest", "cost": "lowest"},
-            {"id": "llama-3.3-70b-versatile", "provider": "groq", "speed": "medium", "cost": "medium"},
-            {"id": "qwen/qwen3-32b", "provider": "groq", "speed": "fast", "cost": "low"},
-            {"id": "gpt-4o-mini", "provider": "openai", "speed": "fast", "cost": "low"},
-            {"id": "claude-sonnet-4-6", "provider": "anthropic", "speed": "medium", "cost": "medium"},
+            {"id": "llama-3.1-8b-instant", "provider": "groq", "speed": "fastest"},
+            {"id": "llama-3.3-70b-versatile", "provider": "groq", "speed": "medium"},
+            {"id": "qwen/qwen3-32b", "provider": "groq", "speed": "fast"},
         ]
     }

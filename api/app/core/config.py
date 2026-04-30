@@ -4,7 +4,6 @@ API Core Configuration
 
 from pydantic_settings import BaseSettings
 from typing import List
-import os
 from functools import lru_cache
 
 
@@ -13,7 +12,7 @@ class Settings(BaseSettings):
 
     # App
     VERSION: str = "1.0.0"
-    DEBUG: bool = True
+    DEBUG: bool = False
     API_PREFIX: str = "/api/v1"
 
     # CORS
@@ -21,17 +20,22 @@ class Settings(BaseSettings):
 
     # Groq
     GROQ_API_KEY: str = ""
+    # Model context windows: llama-3.1-8b-instant=128k, llama-3.3-70b-versatile=128k, qwen/qwen3-32b=128k
+    GROQ_MODEL: str = "llama-3.3-70b-versatile"
+    # Max tokens for response — None means use model's full output limit
+    GROQ_MAX_TOKENS: int = 32768
 
     # Supabase
     SUPABASE_URL: str = ""
     SUPABASE_KEY: str = ""
     SUPABASE_SERVICE_KEY: str = ""
 
-    # Database
-    DATABASE_URL: str = "sqlite:///./jarvis.db"
+    # Database — set DATABASE_URL in Railway env vars to your Supabase PostgreSQL connection string
+    # Format: postgresql+asyncpg://user:password@host:port/dbname
+    DATABASE_URL: str = "sqlite+aiosqlite:///./jarvis.db"
 
-    # Security
-    SECRET_KEY: str = "your-secret-key-change-in-production"
+    # Security — set a strong SECRET_KEY in Railway env vars
+    SECRET_KEY: str = "change-me-in-production-use-a-long-random-string"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7  # 7 days
 
     # Storage
@@ -44,6 +48,7 @@ class Settings(BaseSettings):
     class Config:
         env_file = ".env"
         case_sensitive = True
+        extra = "ignore"  # ignore unknown env vars like JARVIS_NAME
 
 
 @lru_cache()

@@ -1,43 +1,46 @@
-# JARVIS AI Assistant - Backend API
+# JARVIS API
 
-## Tech Stack
-- **Framework**: FastAPI (Python)
-- **Database**: SQLite (dev) / PostgreSQL (prod via Supabase)
-- **Auth**: JWT tokens
-- **Real-time**: SSE for streaming
-- **Cloud**: Supabase (Auth, Storage, Database)
+FastAPI backend deployed on Railway, backed by Supabase PostgreSQL.
 
-## Setup
+## Railway Environment Variables
+
+Set these in your Railway service → Variables:
+
+| Variable | Value |
+|---|---|
+| `GROQ_API_KEY` | From https://console.groq.com |
+| `DATABASE_URL` | `postgresql+asyncpg://postgres.[ref]:[pass]@aws-0-[region].pooler.supabase.com:6543/postgres` |
+| `SECRET_KEY` | Run: `python -c "import secrets; print(secrets.token_hex(32))"` |
+| `SUPABASE_URL` | Your Supabase project URL (optional) |
+| `SUPABASE_KEY` | Your Supabase anon key (optional) |
+
+### Getting the Supabase DATABASE_URL
+
+1. Go to Supabase → Project Settings → Database
+2. Copy the **Transaction pooler** connection string (port 6543)
+3. Replace `postgresql://` with `postgresql+asyncpg://`
+
+## API Endpoints
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/check` | Health check |
+| POST | `/api/v1/auth/register` | Register user |
+| POST | `/api/v1/auth/token` | Login (returns JWT) |
+| GET | `/api/v1/auth/me` | Current user |
+| POST | `/api/v1/chat/chat` | Send message |
+| POST | `/api/v1/chat/stream` | Streaming response |
+| GET | `/api/v1/chat/conversations` | List conversations |
+| GET | `/api/v1/analytics/stats` | Usage stats |
+| GET | `/api/v1/analytics/dashboard` | Dashboard data |
+
+## Local Development
 
 ```bash
 cd api
 pip install -r requirements.txt
-python -m uvicorn app.main:app --reload --port 8000
+# Create .env from .env.example
+uvicorn app.main:app --reload --port 8000
 ```
 
-## API Endpoints
-
-### Chat
-- `POST /api/v1/chat` - Send message
-- `POST /api/v1/chat/stream` - Stream response
-- `GET /api/v1/conversations` - List conversations
-
-### Auth
-- `POST /api/v1/auth/register` - Register
-- `POST /api/v1/auth/token` - Login
-- `GET /api/v1/auth/me` - Get user
-
-### Voice
-- `POST /api/v1/voice/transcribe` - STT
-- `POST /api/v1/voice/synthesize` - TTS
-- `POST /api/v1/voice/wake` - Wake word detection
-
-### Storage
-- `POST /api/v1/storage/upload` - Upload file
-- `GET /api/v1/storage/files` - List files
-- `GET /api/v1/storage/files/{id}` - Download
-
-### Analytics
-- `GET /api/v1/analytics/stats` - Usage stats
-- `GET /api/v1/analytics/insights` - Insights
-- `GET /api/v1/analytics/trends` - Trends
+Docs available at http://localhost:8000/docs

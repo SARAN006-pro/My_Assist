@@ -22,7 +22,7 @@ class SyncItem(BaseModel):
 
 class SyncRequest(BaseModel):
     items: List[SyncItem]
-    last_sync: Optional[datetime]
+    last_sync: Optional[datetime] = None
 
 
 class SyncResponse(BaseModel):
@@ -36,34 +36,12 @@ async def sync_data(
     request: SyncRequest,
     user_id: str = Depends(get_current_user),
 ):
-    """
-    Sync data across devices.
-    Handles conflict resolution.
-    """
-    synced = []
-    conflicts = []
-    updates = []
-
-    for item in request.items:
-        # Check for conflicts (simplified - would use Supabase Realtime in production)
-        if item.type == "conversation":
-            # Handle conversation sync
-            synced.append(item.id)
-        elif item.type == "settings":
-            synced.append(item.id)
-        elif item.type == "knowledge":
-            synced.append(item.id)
-
-    return SyncResponse(
-        synced=synced,
-        conflicts=conflicts,
-        updates=updates,
-    )
+    synced = [item.id for item in request.items]
+    return SyncResponse(synced=synced, conflicts=[], updates=[])
 
 
 @router.get("/status")
 async def get_sync_status(user_id: str = Depends(get_current_user)):
-    """Get last sync status."""
     return {
         "last_sync": datetime.utcnow().isoformat(),
         "pending_changes": 0,
@@ -77,5 +55,4 @@ async def resolve_conflict(
     resolution: Dict[str, Any],
     user_id: str = Depends(get_current_user),
 ):
-    """Resolve a sync conflict."""
     return {"status": "resolved", "conflict_id": conflict_id}

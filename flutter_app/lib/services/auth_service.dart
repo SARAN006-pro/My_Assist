@@ -1,88 +1,76 @@
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'api_service.dart';
+import '../models/models.dart';
 
-class AuthService {
-  static const String _tokenKey = 'auth_token';
-  static const String _userIdKey = 'user_id';
-  static const String _userEmailKey = 'user_email';
+class AuthService extends ChangeNotifier {
+  static const _tokenKey = 'auth_token';
+  static const _userIdKey = 'user_id';
+  static const _userEmailKey = 'user_email';
+  static const _userNameKey = 'user_name';
+
+  final ApiService _api;
 
   String? _token;
-  String? _userId;
-  String? _userEmail;
+  User? _user;
+
+  AuthService(this._api);
 
   bool get isAuthenticated => _token != null;
   String? get token => _token;
-  String? get userId => _userId;
+  User? get user => _user;
 
+  /// Load persisted session on app start
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
     _token = prefs.getString(_tokenKey);
-    _userId = prefs.getString(_userIdKey);
-    _userEmail = prefs.getString(_userEmailKey);
-  }
+    final id = prefs.getString(_userIdKey);
+    final email = prefs.getString(_userEmailKey);
+    final name = prefs.getString(_userNameKey);
 
-  Future<void> login(String email, String password) async {
-    // Call API to login
-    // For now, simulate success
-    _token = 'mock_token_${DateTime.now().millisecondsSinceEpoch}';
-    _userId = 'user_123';
-    _userEmail = email;
-
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_tokenKey, _token!);
-    await prefs.setString(_userIdKey, _userId!);
-    await prefs.setString(_userEmailKey, _userEmail!);
+    if (_token != null && id != null) {
+      _api.setAuthToken(_token);
+      _user = User(id: id, email: email ?? '', name: name ?? '');
+      notifyListeners();
+    }
   }
 
   Future<void> register(String name, String email, String password) async {
-    // Call API to register
-    _token = 'mock_token_${DateTime.now().millisecondsSinceEpoch}';
-    _userId = 'user_123';
-    _userEmail = email;
+    final data = await _api.register(name, email, password);
+    await _saveSession(data);
+  }
 
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_tokenKey, _token!);
-    await prefs.setString(_userIdKey, _userId!);
-    await prefs.setString(_userEmailKey, _userEmail!);
+  Future<void> login(String email, String password) async {
+    final data = await _api.login(email, password);
+    await _saveSession(data);
   }
 
   Future<void> logout() async {
     _token = null;
-    _userId = null;
-    _userEmail = null;
+    _user = null;
+    _api.setAuthToken(null);
 
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_tokenKey);
     await prefs.remove(_userIdKey);
     await prefs.remove(_userEmailKey);
-  }
-}
+    await prefs.remove(_userNameKey);
 
-class AuthProvider extends ChangeNotifier {
-  final AuthService _authService = AuthService();
-  bool _isLoading = false;
-
-  bool get isAuthenticated => _authService.isAuthenticated;
-  bool get isLoading => _isLoading;
-
-  Future<void> init() async {
-    await _authService.init();
     notifyListeners();
   }
 
-  Future<void> login(String email, String password) async {
-    _isLoading = true;
-    notifyListeners();
+  Future<void> _saveSession(Map<String, dynamic> data) async {
+    _token = data['access_token'] as String;
+    final userData = data['user'] as Map<String, dynamic>;
+    _user = User.fromJson(userData);
+    _api.setAuthToken(_token);
 
-    await _authService.login(email, password);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_tokenKey, _token!);
+    await prefs.setString(_userIdKey, _user!.id);
+    await prefs.setString(_userEmailKey, _user!.email);
+    await prefs.setString(_userNameKey, _user!.name);
 
-    _isLoading = false;
-    notifyListeners();
-  }
-
-  Future<void> logout() async {
-    await _authService.logout();
     notifyListeners();
   }
 }
-
-import 'package:flutter/foundation.dart';

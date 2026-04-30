@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 
 import '../core/theme.dart';
+import '../services/auth_service.dart';
+import 'login_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -155,12 +157,19 @@ class SettingsScreen extends StatelessWidget {
               // Logout button
               Center(
                 child: TextButton.icon(
-                  onPressed: () {},
+                  onPressed: () async {
+                    final auth = context.read<AuthService>();
+                    await auth.logout();
+                    if (context.mounted) {
+                      Navigator.of(context).pushAndRemoveUntil(
+                        MaterialPageRoute(builder: (_) => const LoginScreen()),
+                        (_) => false,
+                      );
+                    }
+                  },
                   icon: const Icon(Icons.logout_rounded, color: Colors.red),
-                  label: const Text(
-                    'Sign Out',
-                    style: TextStyle(color: Colors.red),
-                  ),
+                  label: const Text('Sign Out',
+                      style: TextStyle(color: Colors.red)),
                 ),
               ),
 
@@ -185,6 +194,10 @@ class SettingsScreen extends StatelessWidget {
   }
 
   Widget _buildProfileSection(BuildContext context) {
+    final auth = context.watch<AuthService>();
+    final name = auth.user?.name ?? 'User';
+    final email = auth.user?.email ?? '';
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -197,23 +210,26 @@ class SettingsScreen extends StatelessWidget {
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: AppTheme.primaryBlue.withOpacity(0.2),
-        ),
+        border: Border.all(color: AppTheme.primaryBlue.withOpacity(0.2)),
       ),
       child: Row(
         children: [
           Container(
             width: 64,
             height: 64,
-            decoration: BoxDecoration(
+            decoration: const BoxDecoration(
               shape: BoxShape.circle,
               gradient: AppTheme.primaryGradient,
             ),
-            child: const Icon(
-              Icons.person,
-              color: Colors.black87,
-              size: 32,
+            child: Center(
+              child: Text(
+                name.isNotEmpty ? name[0].toUpperCase() : 'U',
+                style: const TextStyle(
+                  color: Colors.black87,
+                  fontSize: 28,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
           ),
           const SizedBox(width: 16),
@@ -221,36 +237,14 @@ class SettingsScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'User',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+                Text(name,
+                    style: const TextStyle(
+                        fontSize: 20, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 4),
-                Text(
-                  'user@example.com',
-                  style: TextStyle(
-                    color: Colors.white.withOpacity(0.5),
-                  ),
-                ),
+                Text(email,
+                    style: TextStyle(
+                        color: Colors.white.withOpacity(0.5), fontSize: 13)),
               ],
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: AppTheme.primaryBlue.withOpacity(0.2),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: const Text(
-              'PRO',
-              style: TextStyle(
-                color: AppTheme.primaryBlue,
-                fontWeight: FontWeight.bold,
-                fontSize: 12,
-              ),
             ),
           ),
         ],

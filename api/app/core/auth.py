@@ -1,28 +1,40 @@
 """
-Authentication utilities
+Authentication utilities — real JWT validation
 """
 
-from typing import Optional
-from fastapi import HTTPException, status
+from fastapi import Depends, HTTPException, status
+from fastapi.security import OAuth2PasswordBearer
+from jose import JWTError, jwt
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 
-# Simple mock auth for MVP - replace with real Supabase auth in production
+from app.core.config import settings
+from app.core.database import get_db, User
 
-
-async def get_current_user() -> str:
-    """
-    Get current user ID from request.
-    For MVP, returns a default user. Replace with real auth.
-    """
-    # In production, this would extract user from JWT token
-    # For MVP, return a default user
-    return "default_user"
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/token")
 
 
-def require_auth(user_id: Optional[str] = None) -> str:
-    """Require authentication."""
-    if not user_id:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Not authenticated",
-        )
+async def get_current_user(
+    token: str = Depends(oauth2_scheme),
+    db: AsyncSession = Depends(get_db),
+) -> str:
+    """Extract and validate user_id from JWT token."""
+    credentials_exception = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Could not validate credentials",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    try:
+        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=["HS256"])
+        user_id: str = payload.get("sub")
+        if user_id is None:
+            raise credentials_exception
+    except JWTError:
+        raise credentials_exception
+
+    result = await db.execute(select(User).where(User.id == user_id))
+    user = result.scalar_one_or_none()
+    if user is None:
+        raise credentials_exception
+
     return user_id
