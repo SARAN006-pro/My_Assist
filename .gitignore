@@ -1,23 +1,55 @@
+# Secrets
 .env
-temp_push/
+
+# Python
 __pycache__/
 *.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+
+# Virtual environments
 .venv/
-jarvis_memory.db
+venv/
+env/
+
+# Databases
 *.db
+*.sqlite
+*.sqlite3
+jarvis_memory.db
+
+# OS
 .DS_Store
+Thumbs.db
+
+# IDEs
 .idea/
 .vscode/
-build/
-/.gradle/
-/.dart_tool/
-pubspec.lock
 *.iml
-/.flutter-plugins
-/.flutter-plugins-dependencies
-/.packages
-/.flutter-plugins-dependencies
-/.pub-cache
-jarvis_mobile/build/
+
+# Flutter / Dart
+pubspec.lock
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+flutter_app/build/
 jarvis_app/build/
+jarvis_mobile/build/
+
+# Gradle
+.gradle/
+local.properties
+
+# Node
 node_modules/
+
+# Temp / scratch folders
+temp_push/
+outputs/
+logs/
