@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     # Model context windows: llama-3.1-8b-instant=128k, llama-3.3-70b-versatile=128k, qwen/qwen3-32b=128k
     GROQ_MODEL: str = "llama-3.3-70b-versatile"
     # Max tokens for response — None means use model's full output limit
-    GROQ_MAX_TOKENS: int = 32768
+    GROQ_MAX_TOKENS: int = 8192
 
     # Supabase
     SUPABASE_URL: str = ""

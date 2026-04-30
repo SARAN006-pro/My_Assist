@@ -53,10 +53,10 @@ MODEL_CONTEXT_WINDOWS = {
 # Max output tokens per model (Groq limits)
 MODEL_MAX_OUTPUT = {
     "llama-3.1-8b-instant": 8_192,
-    "llama-3.3-70b-versatile": 32_768,
-    "llama-3.1-70b-versatile": 32_768,
-    "qwen/qwen3-32b": 32_768,
-    "mixtral-8x7b-32768": 32_768,
+    "llama-3.3-70b-versatile": 8_192,   # Groq caps at 8192 even though context is 128k
+    "llama-3.1-70b-versatile": 8_192,
+    "qwen/qwen3-32b": 8_192,
+    "mixtral-8x7b-32768": 8_192,
     "gemma2-9b-it": 8_192,
 }
 
@@ -159,11 +159,10 @@ class GroqService:
         }
 
         # Add web search tool if enabled and model supports tool calling
+        # Only add tools for larger models — 8b instant has request size limits on free tier
         if enable_web_search and model in (
             "llama-3.3-70b-versatile",
             "llama-3.1-70b-versatile",
-            "llama-3.1-8b-instant",
-            "qwen/qwen3-32b",
         ):
             payload["tools"] = [WEB_SEARCH_TOOL]
             payload["tool_choice"] = "auto"
